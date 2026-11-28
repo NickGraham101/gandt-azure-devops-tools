@@ -114,24 +114,9 @@ function Get-Build {
 
         $BuildJson = Invoke-AzDevOpsRestMethod @GetBuildParams
 
-        if ($BuildJson.count -eq 1) {
-
-            ##TO DO: return an array (this will break other functions)
-            if ($PSVersionTable.PSVersion -lt [System.Version]::new(6,0)) {
-
-                $Build = New-BuildObject -BuildJson $BuildJson.value
-
-            }
-            else {
-
-                $Build = New-BuildObject -BuildJson $BuildJson
-
-            }
-
-            return $Build
-
-        }
-        elseif ($BuildJson.count -gt 1) {
+        # List and BranchName queries return a { count, value } collection; a BuildId query returns a single build.
+        # Branch on the response shape rather than .count, which PowerShell also reports (as 1) for a single object.
+        if ($BuildJson | Get-Member -Name value) {
 
             $Builds = @()
 
@@ -141,12 +126,24 @@ function Get-Build {
 
             }
 
+            if ($Builds.Count -eq 0) {
+
+                throw "No builds matched the supplied parameters"
+
+            }
+            elseif ($Builds.Count -eq 1) {
+
+                ##TO DO: return an array (this will break other functions)
+                return $Builds[0]
+
+            }
+
             return $Builds | Sort-Object -Property QueueTime -Descending
 
         }
         elseif ($BuildJson | Get-Member -Name buildNumber) {
 
-            $Build = New-BuildObject -BuildJson $BuildJson
+            return New-BuildObject -BuildJson $BuildJson
 
         }
         else {
@@ -154,10 +151,6 @@ function Get-Build {
             throw "No builds matched the supplied parameters"
 
         }
-
-        $Build = New-BuildObject -BuildJson $BuildJson
-
-        $Build
     }
 
 }

@@ -250,4 +250,80 @@ Describe "Get-Build unit tests" -Tag "Unit" {
             $AdditionalUriParameters['$top'] -eq 2
         }
     }
+
+    Context "Collection responses containing a single build" {
+
+        BeforeEach {
+            $SingleBuildJson = @'
+            {
+                "count": 1,
+                "value": [
+                    {
+                        "id": 113,
+                        "buildNumber": "20260703.1",
+                        "status": "inProgress",
+                        "result": null,
+                        "queueTime": "2026-07-03T10:00:00Z",
+                        "sourceBranch": "refs/heads/abranch",
+                        "sourceVersion": "333333aaaaaaabbbbbbbb",
+                        "reason": "manual",
+                        "definition": {
+                            "id": 10,
+                            "name": "notarealproject"
+                        },
+                        "repository": {
+                            "id": "100df32a-6b04-4d02-a219-91ae71159fb9",
+                            "type": "TfsGit",
+                            "name": "notarealproject"
+                        }
+                    }
+                ]
+            }
+'@
+            Mock Invoke-AzDevOpsRestMethod { return ConvertFrom-Json $SingleBuildJson }
+
+            . .\gandt-azure-devops-tools\Classes\Build.ps1
+            . .\gandt-azure-devops-tools\Functions\Public\Build\Get-Build.ps1
+        }
+
+        It "Will return a Build object when listing with Top 1" {
+            $TestParams = $SharedParams
+            $TestParams["List"] = $true
+            $TestParams["BuildDefinitionId"] = 10
+            $TestParams["Top"] = 1
+
+            $Output = Get-Build @TestParams
+
+            $Output | Should -Not -BeNullOrEmpty
+            $Output.GetType().Name | Should -Be "Build"
+            $Output.BuildId | Should -Be 113
+            $Output.Status | Should -Be "inProgress"
+        }
+
+        It "Will return a Build object when a branch has a single build" {
+            $TestParams = $SharedParams
+            $TestParams["BuildDefinitionId"] = 10
+            $TestParams["BranchName"] = "refs/heads/abranch"
+
+            $Output = Get-Build @TestParams
+
+            $Output | Should -Not -BeNullOrEmpty
+            $Output.GetType().Name | Should -Be "Build"
+            $Output.BuildId | Should -Be 113
+            $Output.BranchName | Should -Be "refs/heads/abranch"
+        }
+    }
+
+    It "Will throw when a list query matches no builds" {
+        Mock Invoke-AzDevOpsRestMethod { return ConvertFrom-Json '{ "count": 0, "value": [] }' }
+
+        . .\gandt-azure-devops-tools\Classes\Build.ps1
+        . .\gandt-azure-devops-tools\Functions\Public\Build\Get-Build.ps1
+
+        $TestParams = $SharedParams
+        $TestParams["List"] = $true
+        $TestParams["BuildDefinitionId"] = 10
+
+        { Get-Build @TestParams } | Should -Throw "No builds matched the supplied parameters"
+    }
 }
